@@ -144,9 +144,9 @@
 - ✅ デモ: Streamlit で作り、Streamlit Cloud で共有
 - ✅ 本格的な運用はローカルの PC で行う
 
-### 開発環境(❓ 提案中)
-- uv で Python のバージョンとパッケージを管理する
-- Python 3.12 を使い、`.python-version` でバージョンを固定する
+### 開発環境
+- ✅ uv で Python のバージョンとパッケージを管理する
+- ✅ Python 3.12 を使い、`.python-version` でバージョンを固定する
 - 依存パッケージは `pyproject.toml` と `uv.lock` で管理する
 - Streamlit Cloud 用に `requirements.txt` も書き出す(`uv export --no-hashes -o requirements.txt`)
 - Cloud のデプロイ設定でも Python のバージョンを 3.12 に合わせる
