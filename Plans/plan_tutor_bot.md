@@ -165,6 +165,7 @@ prog-tutor-bot/
 │   ├── config.toml           # 見た目の設定
 │   └── secrets.toml.example  # 秘密の値のひな形(本物の secrets.toml は Git に入れない)
 ├── logs/                     # ローカルのログ(Git に入れない)
+├── DevLogs/                  # フェーズごとの実装記録(振り返り・共有用)
 ├── requirements.txt
 └── README.md
 ```

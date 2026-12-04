@@ -1,0 +1,15 @@
+# Streamlit の見た目と動作の設定(Git で共有する)
+# 詳細: https://docs.streamlit.io/develop/api-reference/configuration/config.toml
+
+[theme]
+base = "light"
+primaryColor = "#F08A24"          # パイソンおばちゃんのオレンジ
+backgroundColor = "#FFFDF8"
+secondaryBackgroundColor = "#FFF1DC"
+textColor = "#2B2B2B"
+
+[client]
+toolbarMode = "minimal"           # 生徒向けにメニューを最小限にする
+
+[browser]
+gatherUsageStats = false

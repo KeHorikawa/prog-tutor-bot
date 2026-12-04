@@ -1,0 +1,15 @@
+[project]
+name = "prog-tutor-bot"
+version = "0.1.0"
+description = "小学生向け Python 学習チューターチャットボット「パイソンおばちゃん」"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "google-genai>=3.7.0",
+    "streamlit>=1.68.0",
+]
+
+[dependency-groups]
+dev = [
+    "watchdog>=7.1.1",
+]
