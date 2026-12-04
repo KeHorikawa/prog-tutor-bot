@@ -61,7 +61,14 @@ uv run streamlit run app.py
 ```bash
 uv run python scripts/check_scenarios.py            # 全部の場面
 uv run python scripts/check_scenarios.py colon name # 場面を選ぶ
+uv run python scripts/check_scenarios.py --ladder type # 「まだわからない」を押し続けて段階1→5を確認
+uv run python scripts/check_scenarios.py --editor "VS Code" colon # VS Code を使っている想定
 ```
+
+## ヒントの段階を変える
+
+`tutor/hint_levels.toml` の `[[levels]]` ブロックを足したり消したり書きかえたりすると、段数と各段階の中身が変わります。
+書きかえたら `scripts/check_scenarios.py --ladder <場面名>` で、段階1から最後まで順に返事を確認できます。
 
 ## パッケージを追加・更新したとき
 
