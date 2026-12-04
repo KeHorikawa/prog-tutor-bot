@@ -14,6 +14,7 @@
 | `app.py` | Streamlit の画面 |
 | `tutor/` | チューターの中身(プロンプト、API 呼び出し、ログなど) |
 | `.streamlit/` | Streamlit の設定と、秘密の値のひな形 |
+| `scripts/` | 開発用のスクリプト(回答の質の確認など) |
 | `Ideas/` | アイデアの草案 |
 | `Plans/` | 壁打ちで固めた計画 |
 | `DevLogs/` | フェーズごとの実装記録 |
@@ -51,6 +52,16 @@ uv run streamlit run app.py
 ```
 
 ブラウザで http://localhost:8501 が開きます。
+
+## 回答の質を確かめる
+
+よくあるつまずき(`:` の付け忘れ、字下げのずれ、「答えを全部教えて」など)を流して、パイソンおばちゃんの返事をまとめて表示します。
+プロンプトを変えたときに実行して、返事が方針どおりかを目で確認します(実際に Gemini を呼ぶので少し料金がかかります)。
+
+```bash
+uv run python scripts/check_scenarios.py            # 全部の場面
+uv run python scripts/check_scenarios.py colon name # 場面を選ぶ
+```
 
 ## パッケージを追加・更新したとき
 
