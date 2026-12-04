@@ -42,7 +42,16 @@ Python 3.12 が PC になければ、uv が自動でダウンロードします�
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 ```
 
-`.streamlit/secrets.toml` を開いて、APIキーやパスワードを入れます。
+`.streamlit/secrets.toml` を開いて、次の値を入れます。
+
+| 項目 | 内容 |
+|---|---|
+| `GEMINI_API_KEY` | Gemini の APIキー(有料枠) |
+| `GEMINI_MODEL` | 使うモデル名(空なら `gemini-3.5-flash-lite`) |
+| `TEACHER_PASSWORD` | 先生用のあいことば |
+| `STUDENT_PASSWORD` | 生徒用のあいことば(先生用と別にする) |
+| `APP_MODE` | 空なら自動判定。`cloud` / `local` で強制できる |
+
 このファイルは `.gitignore` で除外されているので、Git には入りません。
 
 ### 4. 起動する
@@ -64,6 +73,10 @@ uv run python scripts/check_scenarios.py colon name # 場面を選ぶ
 uv run python scripts/check_scenarios.py --ladder type # 「まだわからない」を押し続けて段階1→5を確認
 uv run python scripts/check_scenarios.py --editor "VS Code" colon # VS Code を使っている想定
 ```
+
+## 制限の数字を変える
+
+`tutor/app_config.toml` で、質問・コード・エラーの文字数の上限、1回の会話で bot に送れる回数、ニックネームの文字数を変えられます。
 
 ## ヒントの段階を変える
 

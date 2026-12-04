@@ -1,0 +1,14 @@
+# アプリの設定(秘密ではない値)。Git で共有する
+# 秘密の値(APIキー、パスワード)は .streamlit/secrets.toml に書く
+
+[limits]
+# 入力できる文字数の上限
+question_chars = 300
+code_chars = 3000
+error_chars = 2000
+# 1回の会話(「さいしょからやりなおす」まで)で、bot に送れる回数
+# 「まだわからない」も1回に数える。「わかった!」「べつの質問」は数えない(API を呼ばないため)
+turns_per_conversation = 30
+
+[nickname]
+max_chars = 12

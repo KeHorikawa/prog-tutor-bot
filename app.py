@@ -1,13 +1,14 @@
 """パイソンおばちゃん — 小学生向け Python 学習チューター(Streamlit アプリ)。
 
-フェーズ3: ヒントの仕組み
-- コード欄(行番号付き表示)・エラー欄、Colab / VS Code の選択
-- 5段階ヒント(tutor/hint_levels.toml)と「わかった! / まだわからない」ボタン
-- 「ヒント 2/5」の表示、お祝い表示、きょうの「わかった!」の回数
+- 入口: 先生用・生徒用のパスワード → ニックネーム(フェーズ4)
+- コード欄(行番号付き表示)・エラー欄、Colab / VS Code の選択(フェーズ3)
+- 5段階ヒント(tutor/hint_levels.toml)と「わかった! / まだわからない / べつの質問」ボタン(フェーズ3)
+- 文字数と回数の制限(tutor/app_config.toml)、Cloud / ローカルの判定(フェーズ4)
 """
 
 import logging
 import random
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -15,12 +16,15 @@ import streamlit as st
 
 from tutor.gemini_client import make_client, stream_reply
 from tutor.hints import load_hint_levels
+from tutor.auth import ROLE_LABELS, TEACHER, check_password, validate_nickname
 from tutor.display import as_plain_text, fix_bold
+from tutor.env_detect import CLOUD
 from tutor.prompts import BOT_NAME, EDITOR_GUIDES, WAKATTA_REPLIES, build_system_prompt, build_user_turn
 from tutor.settings import SettingsError, load_settings
 
 APP_ICON = "👵"
 USER_ICON = "🧒"
+TEACHER_ICON = "👩‍🏫"
 ERROR_REPLY = "ごめんやで、おばちゃん今ちょっと調子わるいみたいや…。少し待ってから、もう一回送ってみてな。"
 MORE_LABEL = "まだわからない 🤔"
 WAKATTA_LABEL = "わかった! 😊"
@@ -93,9 +97,48 @@ defaults = {
     "code_input": "",
     "error_input": "",
     "clear_error": False,
+    "role": None,  # "teacher" / "student"(パスワードで決まる)
+    "nickname": None,
 }
 for key, value in defaults.items():
     st.session_state.setdefault(key, value)
+
+# ---------------------------------------------------------------------------
+# 入口: パスワード → ニックネーム(済むまで、ここから先は表示しない)
+# ---------------------------------------------------------------------------
+if st.session_state.role is None or st.session_state.nickname is None:
+    st.title(f"{APP_ICON} {BOT_NAME}")
+    st.caption("Python でこまったら、おばちゃんに聞いてや〜!")
+
+    if st.session_state.role is None:
+        with st.form("login_form"):
+            entered = st.text_input("あいことば(パスワード)を入れてね", type="password")
+            submitted = st.form_submit_button("はいる", type="primary")
+        if submitted:
+            role = check_password(entered, settings.teacher_password, settings.student_password)
+            if role:
+                st.session_state.role = role
+                st.rerun()
+            time.sleep(1)  # 何度も試されにくくする
+            st.error("あいことばがちがうみたいやで。先生に確認してな。")
+    else:
+        st.write(f"{ROLE_LABELS[st.session_state.role]} として入ったで。")
+        with st.form("nickname_form"):
+            raw = st.text_input(
+                f"ニックネームを入れてね({settings.limits.nickname_chars} 文字まで)",
+                max_chars=settings.limits.nickname_chars,
+                placeholder="例:パイソンくん、ねこずき",
+            )
+            st.caption("⚠️ 本名(ほんとうの名前)は書かないでね。")
+            submitted = st.form_submit_button("はじめる", type="primary")
+        if submitted:
+            nickname, problem = validate_nickname(raw, settings.limits.nickname_chars)
+            if problem:
+                st.error(problem)
+            else:
+                st.session_state.nickname = nickname
+                st.rerun()
+    st.stop()
 
 # エラー欄は送ったら消す(コード欄は直しながら使うので残す)
 if st.session_state.clear_error:
@@ -111,8 +154,19 @@ if st.session_state.wakatta_date != today():
 # ---------------------------------------------------------------------------
 # ボタンの動作(コールバック)
 # ---------------------------------------------------------------------------
+def turns_used() -> int:
+    """この会話で bot に送った回数(質問と「まだわからない」)。"""
+    return sum(1 for m in st.session_state.messages if m.get("kind") in ("question", "more"))
+
+
+def out_of_turns() -> bool:
+    return turns_used() >= settings.limits.turns_per_conversation
+
+
 def on_more() -> None:
     """まだわからない → 次の段階のヒントをもらう。"""
+    if out_of_turns():
+        return
     st.session_state.hint_level = min(st.session_state.hint_level + 1, TOTAL_LEVELS)
     st.session_state.messages.append(
         {
@@ -164,14 +218,33 @@ def on_reset() -> None:
     st.session_state.error_input = ""
 
 
+def on_logout() -> None:
+    """おわる → 入口にもどる(会話もニックネームも消す)。"""
+    for key in list(st.session_state.keys()):
+        del st.session_state[key]
+
+
 # ---------------------------------------------------------------------------
 # サイドバー
 # ---------------------------------------------------------------------------
+limits = settings.limits
+is_teacher = st.session_state.role == TEACHER
+user_icon = TEACHER_ICON if is_teacher else USER_ICON
+
 with st.sidebar:
     st.header(f"{APP_ICON} {BOT_NAME}")
+    st.write(f"{ROLE_LABELS[st.session_state.role]}:**{st.session_state.nickname}**")
     st.radio("どこでプログラムを書いてる?", list(EDITOR_GUIDES), key="editor", horizontal=True)
     st.metric("きょうの「わかった!」", f"🌟 {st.session_state.wakatta_count} かい")
+    st.caption(f"この会話で聞ける回数:のこり {max(0, limits.turns_per_conversation - turns_used())} かい")
     st.button("🔄 さいしょからやりなおす", on_click=on_reset, use_container_width=True)
+    st.divider()
+    if settings.mode == CLOUD:
+        st.caption("☁️ この環境では、会話の記録は保存されません。")
+    st.caption("⚠️ 名前や学校など、自分のことは書かないでね。")
+    if is_teacher:
+        st.caption(f"先生用の情報:モード `{settings.mode}` / モデル `{settings.gemini_model}`")
+    st.button("👋 おわる", on_click=on_logout, use_container_width=True)
 
 # ---------------------------------------------------------------------------
 # メイン画面
@@ -186,7 +259,7 @@ if st.session_state.celebrate:
 messages = st.session_state.messages
 for i, m in enumerate(messages):
     is_bot = m["role"] == "assistant"
-    with st.chat_message(m["role"], avatar=APP_ICON if is_bot else USER_ICON):
+    with st.chat_message(m["role"], avatar=APP_ICON if is_bot else user_icon):
         st.markdown(fix_bold(m["content"]) if is_bot else as_plain_text(m["content"]))
 
         # いちばん新しいヒントの下にだけ、いまの段階とボタンを出す
@@ -200,7 +273,9 @@ for i, m in enumerate(messages):
                 st.caption(f"💡 いまのヒント {lv.number}/{TOTAL_LEVELS}:{lv.name} — 「まだわからない」で次のヒントが出るで")
             col1, col2, col3 = st.columns(3)
             col1.button(WAKATTA_LABEL, on_click=on_wakatta, use_container_width=True, type="primary", key=f"wakatta_{i}")
-            col2.button(MORE_LABEL, on_click=on_more, use_container_width=True, disabled=at_max, key=f"more_{i}")
+            col2.button(
+                MORE_LABEL, on_click=on_more, use_container_width=True, disabled=at_max or out_of_turns(), key=f"more_{i}"
+            )
             col3.button(NEW_TOPIC_LABEL, on_click=on_new_topic, use_container_width=True, key=f"new_{i}")
 
 # ---- bot の返事を作る ----
@@ -239,6 +314,7 @@ with st.expander("📝 コードを貼る(ひらく ▼)"):
         "Colab や VS Code に書いたコードを、コピーして貼りつけてね",
         key="code_input",
         height=180,
+        max_chars=limits.code_chars,
         placeholder="例:\nfor i in range(3):\n    print(i)",
     )
     if st.session_state.code_input.strip():
@@ -251,14 +327,28 @@ with st.expander("⚠️ エラーを貼る(ひらく ▼)"):
         f"{where}に出た赤い文字(エラー)を、コピーして貼りつけてね",
         key="error_input",
         height=120,
+        max_chars=limits.error_chars,
         placeholder="例:\nNameError: name 'scor' is not defined",
     )
     st.caption("エラーは、送ったら消えるで。コードを直してまたエラーが出たら、新しいエラーを貼ってな。")
 
 # ---- チャットの入力欄 ----
-if question := st.chat_input("しつもんを書いてね(例:エラーが出て動かへん)"):
-    code = st.session_state.code_input
-    error = st.session_state.error_input
+if out_of_turns():
+    st.info(
+        f"ちょっと休憩しよか〜☕ この会話では {limits.turns_per_conversation} 回聞いたで。"
+        "続けるときは、左の「🔄 さいしょからやりなおす」を押してな。"
+    )
+
+question = st.chat_input(
+    "しつもんを書いてね(例:エラーが出て動かへん)",
+    max_chars=limits.question_chars,
+    disabled=out_of_turns(),
+)
+if question and not out_of_turns():
+    # 画面の文字数制限をすり抜けた入力に備えて、ここでも切りつめる
+    question = question[: limits.question_chars]
+    code = st.session_state.code_input[: limits.code_chars]
+    error = st.session_state.error_input[: limits.error_chars]
     api_text = build_user_turn(
         question,
         code,
