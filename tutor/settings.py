@@ -10,7 +10,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from tutor.env_detect import detect_mode
+from tutor.env_detect import APP_ROOT, detect_mode
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 APP_CONFIG_PATH = Path(__file__).with_name("app_config.toml")
@@ -33,6 +33,7 @@ class Settings:
     student_password: str
     mode: str  # "cloud" または "local"
     limits: Limits
+    log_dir: Path
 
 
 class SettingsError(Exception):
@@ -47,8 +48,16 @@ def _get_secret(key: str) -> str:
     return str(value).strip()
 
 
+def _load_app_config(path: Path = APP_CONFIG_PATH) -> dict:
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def load_log_dir(path: Path = APP_CONFIG_PATH) -> Path:
+    return APP_ROOT / _load_app_config(path)["logging"]["dir"]
+
+
 def load_limits(path: Path = APP_CONFIG_PATH) -> Limits:
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    data = _load_app_config(path)
     lim = data["limits"]
     return Limits(
         question_chars=int(lim["question_chars"]),
@@ -82,4 +91,5 @@ def load_settings() -> Settings:
         student_password=student_pw,
         mode=detect_mode(_get_secret("APP_MODE")),
         limits=load_limits(),
+        log_dir=load_log_dir(),
     )

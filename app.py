@@ -4,11 +4,13 @@
 - コード欄(行番号付き表示)・エラー欄、Colab / VS Code の選択(フェーズ3)
 - 5段階ヒント(tutor/hint_levels.toml)と「わかった! / まだわからない / べつの質問」ボタン(フェーズ3)
 - 文字数と回数の制限(tutor/app_config.toml)、Cloud / ローカルの判定(フェーズ4)
+- ローカルでは会話ログを logs/YYYY-MM-DD.jsonl に保存(フェーズ5)
 """
 
 import logging
 import random
 import time
+import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -16,9 +18,10 @@ import streamlit as st
 
 from tutor.gemini_client import make_client, stream_reply
 from tutor.hints import load_hint_levels
+from tutor.logger import ConversationLogger
 from tutor.auth import ROLE_LABELS, TEACHER, check_password, validate_nickname
 from tutor.display import as_plain_text, fix_bold
-from tutor.env_detect import CLOUD
+from tutor.env_detect import CLOUD, LOCAL
 from tutor.prompts import BOT_NAME, EDITOR_GUIDES, WAKATTA_REPLIES, build_system_prompt, build_user_turn
 from tutor.settings import SettingsError, load_settings
 
@@ -75,6 +78,8 @@ except SettingsError as e:
     st.stop()
 
 client = get_client(settings.gemini_api_key)
+convo_log = ConversationLogger(settings.log_dir, enabled=settings.mode == LOCAL)
+LOCAL_LOG_NOTICE = "💾 この会話は、先生があとで見られるように記録されるよ。"
 levels = get_hint_levels()
 TOTAL_LEVELS = len(levels)
 
@@ -83,7 +88,8 @@ TOTAL_LEVELS = len(levels)
 # ---------------------------------------------------------------------------
 # messages の1件: {"role": "user"|"assistant", "content": 画面に出す文, "api": bot に送る文,
 #                  "kind": "question"|"more"|"wakatta"|"new_topic"|"hint"|"praise"|"notice",
-#                  "level": ヒントの段階(hint のみ)}
+#                  "level": ヒントの段階(hint のみ), "turn_id": ログ用のID(hint のみ),
+#                  "question"/"code"/"error": 子どもが入れたそのままの文(question / more のみ。ログ用)}
 defaults = {
     "messages": [],
     "hint_level": 1,
@@ -99,6 +105,8 @@ defaults = {
     "clear_error": False,
     "role": None,  # "teacher" / "student"(パスワードで決まる)
     "nickname": None,
+    "session_id": None,  # 入口から「おわる」まで(ログ用)
+    "conversation_id": None,  # 「やりなおす」まで(ログ用)
 }
 for key, value in defaults.items():
     st.session_state.setdefault(key, value)
@@ -130,6 +138,8 @@ if st.session_state.role is None or st.session_state.nickname is None:
                 placeholder="例:パイソンくん、ねこずき",
             )
             st.caption("⚠️ 本名(ほんとうの名前)は書かないでね。")
+            if settings.mode == LOCAL:
+                st.caption(LOCAL_LOG_NOTICE)
             submitted = st.form_submit_button("はじめる", type="primary")
         if submitted:
             nickname, problem = validate_nickname(raw, settings.limits.nickname_chars)
@@ -137,6 +147,8 @@ if st.session_state.role is None or st.session_state.nickname is None:
                 st.error(problem)
             else:
                 st.session_state.nickname = nickname
+                st.session_state.session_id = uuid.uuid4().hex
+                st.session_state.conversation_id = uuid.uuid4().hex
                 st.rerun()
     st.stop()
 
@@ -163,10 +175,33 @@ def out_of_turns() -> bool:
     return turns_used() >= settings.limits.turns_per_conversation
 
 
+def log_common() -> dict:
+    """どのログの行にも入れる項目。"""
+    ss = st.session_state
+    return {
+        "session_id": ss.session_id,
+        "conversation_id": ss.conversation_id,
+        "nickname": ss.nickname,
+        "role": ss.role,
+    }
+
+
+def log_feedback(feedback: str) -> None:
+    """いちばん新しいヒント(ボタンが付いている返事)への評価を記録する。"""
+    last = next((m for m in reversed(st.session_state.messages) if m.get("kind") == "hint"), None)
+    convo_log.feedback(
+        log_common(),
+        turn_id=last.get("turn_id") if last else None,
+        feedback=feedback,
+        hint_level=last["level"] if last else st.session_state.hint_level,
+    )
+
+
 def on_more() -> None:
     """まだわからない → 次の段階のヒントをもらう。"""
     if out_of_turns():
         return
+    log_feedback("mada")
     st.session_state.hint_level = min(st.session_state.hint_level + 1, TOTAL_LEVELS)
     st.session_state.messages.append(
         {
@@ -174,6 +209,9 @@ def on_more() -> None:
             "content": MORE_LABEL,
             "api": "【しつもん】\nまだわからない。もう少しヒントがほしい。",
             "kind": "more",
+            "question": MORE_LABEL,
+            "code": "",
+            "error": "",
         }
     )
     st.session_state.pending = True
@@ -181,6 +219,7 @@ def on_more() -> None:
 
 def on_wakatta() -> None:
     """わかった → お祝いして、ヒントの段階を1に戻す。"""
+    log_feedback("wakatta")
     st.session_state.messages.append(
         {"role": "user", "content": WAKATTA_LABEL, "api": "【しつもん】\nわかった!", "kind": "wakatta"}
     )
@@ -193,6 +232,7 @@ def on_wakatta() -> None:
 
 def on_new_topic() -> None:
     """べつの質問 → 会話は残したまま、ヒントの段階だけ1に戻す。"""
+    log_feedback("new_topic")
     st.session_state.messages.append(
         {
             "role": "user",
@@ -216,6 +256,7 @@ def on_reset() -> None:
     st.session_state.last_sent_error = ""
     st.session_state.code_input = ""
     st.session_state.error_input = ""
+    st.session_state.conversation_id = uuid.uuid4().hex
 
 
 def on_logout() -> None:
@@ -241,6 +282,8 @@ with st.sidebar:
     st.divider()
     if settings.mode == CLOUD:
         st.caption("☁️ この環境では、会話の記録は保存されません。")
+    else:
+        st.caption(LOCAL_LOG_NOTICE)
     st.caption("⚠️ 名前や学校など、自分のことは書かないでね。")
     if is_teacher:
         st.caption(f"先生用の情報:モード `{settings.mode}` / モデル `{settings.gemini_model}`")
@@ -283,6 +326,8 @@ if st.session_state.pending:
     level = levels[st.session_state.hint_level - 1]
     system_prompt = build_system_prompt(level, TOTAL_LEVELS, st.session_state.editor)
     history = [{"role": m["role"], "content": m["api"]} for m in messages]
+    sent = messages[-1]  # いま送った子どもの入力(question / more)
+    started = time.monotonic()
     with st.chat_message("assistant", avatar=APP_ICON):
         try:
             placeholder = st.empty()
@@ -290,14 +335,31 @@ if st.session_state.pending:
             for chunk in stream_reply(client, settings.gemini_model, system_prompt, history):
                 reply += chunk
                 placeholder.markdown(fix_bold(reply))
-        except Exception:
+        except Exception as e:
             logger.exception("Gemini API の呼び出しに失敗しました")
+            convo_log.api_error(log_common(), kind=sent.get("kind", ""), error_type=type(e).__name__, hint_level=level.number)
             reply = None
             st.markdown(ERROR_REPLY)
 
     st.session_state.pending = False
     if reply:
-        messages.append({"role": "assistant", "content": reply, "api": reply, "kind": "hint", "level": level.number})
+        turn_id = uuid.uuid4().hex
+        convo_log.turn(
+            log_common(),
+            turn_id=turn_id,
+            kind=sent.get("kind", ""),
+            question=sent.get("question", ""),
+            code=sent.get("code", ""),
+            error=sent.get("error", ""),
+            editor=st.session_state.editor,
+            hint_level=level.number,
+            reply=reply,
+            model=settings.gemini_model,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
+        messages.append(
+            {"role": "assistant", "content": reply, "api": reply, "kind": "hint", "level": level.number, "turn_id": turn_id}
+        )
         st.rerun()  # ボタン付きで表示し直す
     else:
         # 失敗した送信は取り消して、もう一度送れるようにする
@@ -359,6 +421,9 @@ if question and not out_of_turns():
     st.session_state.last_sent_code = code
     st.session_state.last_sent_error = error
     st.session_state.clear_error = True
-    messages.append({"role": "user", "content": question, "api": api_text, "kind": "question"})
+    messages.append(
+        {"role": "user", "content": question, "api": api_text, "kind": "question",
+         "question": question, "code": code, "error": error}
+    )
     st.session_state.pending = True
     st.rerun()
