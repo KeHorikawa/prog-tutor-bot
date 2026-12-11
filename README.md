@@ -101,13 +101,69 @@ Streamlit Cloud では保存しません。`logs/` は `.gitignore` で除外し
 
 ## パッケージを追加・更新したとき
 
-Streamlit Cloud は `requirements.txt` を読むので、パッケージを変えたら書き出し直します。
-
 ```bash
-uv add <パッケージ名>
-uv export --no-hashes --no-dev --no-emit-project -o requirements.txt
+uv add <パッケージ名>      # 追加
+uv lock --upgrade         # 全部を新しいバージョンに更新
 ```
+
+`pyproject.toml` と `uv.lock` が変わるので、両方をコミットします。
+Streamlit Cloud も `uv.lock` を読むので、プッシュすればローカルと同じバージョンが入ります(`requirements.txt` は使いません)。
 
 ## Streamlit Cloud へのデプロイ
 
-フェーズ6で手順を追記します。
+手順は 2026-12 時点の [公式ドキュメント](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy) にもとづきます。画面の名前が変わっていたら、公式ドキュメントを確認してください。
+
+### 1. GitHub アカウントでログインし、非公開リポジトリへのアクセスを許可する
+
+1. https://share.streamlit.io を開き、GitHub アカウントでログインする
+2. ワークスペースの設定で、非公開リポジトリへのアクセスを許可する(GitHub の確認画面が出たら承認する)
+   - デプロイする人は、そのリポジトリの管理者権限(admin)が必要
+
+### 2. アプリを作る
+
+1. 「Create app」→「Yup, I have an app」
+2. 次のように入れる
+
+| 項目 | 値 |
+|---|---|
+| Repository | `KeHorikawa/prog-tutor-bot` |
+| Branch | `main` |
+| Main file path | `app.py` |
+| App URL | 好きなサブドメイン(あとから変えられる) |
+
+3. 「Advanced settings」を開く
+   - **Python version**: `3.12`(初期設定のまま。あとから変えるには、アプリを消して作り直す必要がある)
+   - **Secrets**: `.streamlit/secrets.toml` と同じ形で貼り付ける。`APP_MODE` は空のまま(自動で `cloud` と判定される)
+
+```toml
+GEMINI_API_KEY = "..."
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+TEACHER_PASSWORD = "..."
+STUDENT_PASSWORD = "..."
+APP_MODE = ""
+```
+
+4. 「Save」→ 起動を待つ(初回は依存パッケージのインストールで数分かかる)
+
+### 3. 動作を確認する
+
+- あいことばの画面が出る
+- 先生用で入ると、サイドバーの「先生用の情報」が `モード cloud` になっている
+- サイドバーに「☁️ この環境では、会話の記録は保存されません。」が出る
+- 質問すると、パイソンおばちゃんが答える
+
+### 4. 公開範囲(段階に合わせて切りかえる)
+
+非公開リポジトリから作ったアプリは、**最初は非公開**(招待した人だけが見られる)。非公開アプリは1つまでしか持てない。
+
+| 段階 | 公開範囲 | 設定のしかた |
+|---|---|---|
+| ① 先生仲間のデモ | 非公開のまま | アプリの「Share」、または App settings → Sharing で、先生のメールアドレスを招待する。招待された人は Google アカウントか、メールで届くリンクでサインインする |
+| ② 生徒の試用 | 公開 | App settings → Sharing → 「This app is public and searchable」。リポジトリは非公開のまま。URL を見つけた人もあいことばの画面までは来られるので、生徒用のあいことばを推測されにくいものに変えておく |
+
+### 知っておくこと
+
+- `main` にプッシュ(プルリクエストを取り込む)と、自動でアプリが更新される
+- 12時間だれも使わないとアプリが眠る。開くと起こすボタンが出る(起きるまで1分ほど)。授業の前に一度開いておくと安心
+- Secrets(APIキー、あいことば)は、アプリの Settings → Secrets からいつでも変えられる
+- Cloud のサーバーはアメリカにある。会話はそこを通るが、Cloud では会話ログを保存しない
