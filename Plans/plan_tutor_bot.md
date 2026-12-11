@@ -2,7 +2,7 @@
 
 - 作成開始: 2026-11-27
 - 元にした素案: [Ideas/idea_20261127.md](../Ideas/idea_20261127.md)
-- ステータス: 最終確認中(✅ 決定 / ❓ 未決定)
+- ステータス: フェーズ1〜6 実装済み・Streamlit Cloud にデプロイ済み(2026-12-11)。次は先生仲間のデモ(✅ 決定 / ❓ 未決定)
 
 ---
 
@@ -160,7 +160,7 @@
 - ✅ uv で Python のバージョンとパッケージを管理する
 - ✅ Python 3.12 を使い、`.python-version` でバージョンを固定する
 - 依存パッケージは `pyproject.toml` と `uv.lock` で管理する
-- Streamlit Cloud 用に `requirements.txt` も書き出す(`uv export --no-hashes -o requirements.txt`)
+- ✅ Streamlit Cloud も `uv.lock` を使う(Cloud は依存ファイルを uv.lock → … → requirements.txt の順に探し、最初の1つだけを使うため)。`requirements.txt` はフェーズ6で削除
 - Cloud のデプロイ設定でも Python のバージョンを 3.12 に合わせる
 
 ### ファイル構成
@@ -178,7 +178,7 @@ prog-tutor-bot/
 │   └── secrets.toml.example  # 秘密の値のひな形(本物の secrets.toml は Git に入れない)
 ├── logs/                     # ローカルのログ(Git に入れない)
 ├── DevLogs/                  # フェーズごとの実装記録(振り返り・共有用)
-├── requirements.txt
+├── pyproject.toml / uv.lock  # 依存パッケージ(ローカルも Cloud もこれを使う)
 └── README.md
 ```
 
@@ -189,7 +189,12 @@ prog-tutor-bot/
 - ローカルでは `.streamlit/secrets.toml`(Git に入れない)、Cloud では管理画面で設定する
 
 ### 公開方法
-- ✅ GitHub のリポジトリは非公開にする(Streamlit Cloud に非公開のリポジトリを連携する。手順はデプロイ時に最新の仕様を確認する)
+- ✅ GitHub のリポジトリは非公開にする(Streamlit Cloud に非公開のリポジトリを連携する)
+- ✅ Streamlit Cloud のアプリの公開範囲は段階で切りかえる(フェーズ6で決定)
+  1. 先生仲間のデモ: **非公開**。先生のメールアドレスを招待する(招待+あいことばの二重の守り)
+  2. 生徒の試用: **公開**に切りかえる(生徒はメールアドレスを持っていないことが多いため)。リポジトリは非公開のまま。生徒用のあいことばを推測されにくいものにする
+- 非公開アプリは1つまで。12時間使われないと眠る(授業の前に一度開いておく)
+- 手順は README の「Streamlit Cloud へのデプロイ」
 
 ### 料金・コスト
 - ✅ API は有料枠を使う(子どもの入力が Google のサービス改善に使われないようにするため)
@@ -217,7 +222,7 @@ prog-tutor-bot/
 
 | フェーズ | 内容 | 確認すること |
 |---|---|---|
-| 1. 土台 | `requirements.txt`、`secrets.toml.example`、`config.toml`、README の起動手順 | `streamlit run app.py` で空の画面が出る |
+| 1. 土台 | `pyproject.toml` / `uv.lock`、`secrets.toml.example`、`config.toml`、README の起動手順 | `streamlit run app.py` で空の画面が出る |
 | 2. 最小のチャット | Gemini の呼び出し、パイソンおばちゃんのシステムプロンプト | 大阪のおばちゃん風に返事が来る。APIキーがないとわかりやすいエラーが出て止まる |
 | 3. ヒントの仕組み | コード欄とエラー欄(たためる)、5段階ヒント、評価ボタン、「ヒント 2/5」の表示、お祝い表示、「わかった」の回数 | 「まだわからない」で段階が上がり、新しい質問で段階1に戻る |
 | 4. 入口と制限 | 先生用と生徒用のパスワード、ニックネーム、文字数と回数の制限、環境の判定と表示の切りかえ | 間違ったパスワードでは入れない。制限を超えるとメッセージが出る |
