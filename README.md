@@ -74,9 +74,25 @@ uv run python scripts/check_scenarios.py --ladder type # 「まだわからな�
 uv run python scripts/check_scenarios.py --editor "VS Code" colon # VS Code を使っている想定
 ```
 
+## 会話ログ(ローカルのみ)
+
+ローカルの PC で動かしているときだけ、会話を `logs/YYYY-MM-DD.jsonl`(日本時間の日付)に保存します。
+Streamlit Cloud では保存しません。`logs/` は `.gitignore` で除外しているので、Git には入りません。
+
+1行に1つの出来事が JSON で入っています。
+
+| event | 内容 | おもな項目 |
+|---|---|---|
+| `turn` | 子どもの送信と bot の返事の1往復 | `kind`(question / more)、`question`、`code`、`error`、`editor`、`hint_level`、`reply`、`latency_ms` |
+| `feedback` | ボタンでの評価 | `feedback`(wakatta / mada / new_topic)、`turn_id`(どの返事への評価か)、`hint_level` |
+| `api_error` | bot の呼び出しに失敗 | `kind`、`error_type` |
+
+どの行にも `ts`(時刻)、`session_id`(入口から「おわる」まで)、`conversation_id`(「やりなおす」まで)、`nickname`、`role`(teacher / student)が入ります。
+保存先は `tutor/app_config.toml` の `[logging] dir` で変えられます。
+
 ## 制限の数字を変える
 
-`tutor/app_config.toml` で、質問・コード・エラーの文字数の上限、1回の会話で bot に送れる回数、ニックネームの文字数を変えられます。
+`tutor/app_config.toml` の `[limits]` で、質問・コード・エラーの文字数の上限、1回の会話で bot に送れる回数、ニックネームの文字数を変えられます。
 
 ## ヒントの段階を変える
 

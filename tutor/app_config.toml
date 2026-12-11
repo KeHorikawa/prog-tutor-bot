@@ -12,3 +12,8 @@ turns_per_conversation = 30
 
 [nickname]
 max_chars = 12
+
+[logging]
+# ローカルで動いているときだけ、会話ログをここに保存する(アプリのフォルダからの場所)
+# Git には入れない(.gitignore で除外済み)
+dir = "logs"
